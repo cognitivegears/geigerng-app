@@ -95,14 +95,42 @@ By default, the application looks for the Pico on `/dev/ttyUSB0`. You may need t
 
 #### With uv
 ```bash
-uv run python geigerng-app.py
+uv run python geigerng-app.py [options]
 ```
 
 #### With standard Python
 ```bash
 # If using virtual environment
 source venv/bin/activate
-python geigerng-app.py
+python geigerng-app.py [options]
+```
+
+#### Command Line Options
+
+- `--test-mode`: Use system RNG instead of serial input for testing (no hardware required)
+- `--port PORT`: Serial port device name (default: `/dev/ttyUSB0`)
+- `--baud-rate RATE`: Serial communication baud rate (default: `115200`)
+- `--width WIDTH`: Screen width in pixels (default: `1480`)
+- `--height HEIGHT`: Screen height in pixels (default: `320`)
+- `--min-speed SPEED`: Minimum scroll speed in pixels/sec (default: `50`)
+- `--max-speed SPEED`: Maximum scroll speed in pixels/sec (default: `300`)
+- `--windowed`: Run in windowed mode instead of fullscreen
+- `--help`: Show help message with all available options
+
+#### Examples
+
+```bash
+# Run in test mode with system RNG (no hardware required)
+uv run python geigerng-app.py --test-mode
+
+# Run in windowed mode for development
+uv run python geigerng-app.py --test-mode --windowed
+
+# Use different serial port and baud rate
+uv run python geigerng-app.py --port /dev/ttyACM0 --baud-rate 9600
+
+# Custom screen size and scroll speeds
+uv run python geigerng-app.py --width 1920 --height 1080 --min-speed 100 --max-speed 500
 ```
 
 ### Controls
@@ -124,17 +152,23 @@ You can modify various display parameters by editing the constants at the top of
 
 ## Troubleshooting
 
+### Testing without hardware
+- Use `--test-mode` to run the application with simulated data from system RNG
+- Use `--windowed` for easier testing and development
+
 ### No data appearing on screen
+- Try running in test mode first: `python geigerng-app.py --test-mode --windowed`
 - Verify the Pico is connected and the correct port is configured
 - Check that the Geiger counter TRNG firmware is running on the Pico
 - Ensure your user has permission to access the serial port
 
 ### Performance issues
 - Lower the `FONT_SIZE` if rendering is slow
-- Reduce `MAX_SCROLL_SPEED` for smoother scrolling
+- Use `--min-speed` and `--max-speed` to adjust scrolling performance
 - Disable effects by setting their alpha values to 0
 
 ### Display issues on Waveshare 11.9" LCD
+- Use `--width` and `--height` to match your display resolution
 - Ensure the display is properly configured in your Raspberry Pi's display settings
 - The application uses `pygame.SCALED | pygame.FULLSCREEN` mode for optimal display
 

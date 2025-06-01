@@ -4,22 +4,55 @@ import threading
 import queue
 import time
 import random
+import argparse
 from collections import deque
 
+# --- Parse Command Line Arguments ---
+parser = argparse.ArgumentParser(description='GeigerNG Display App - Real-time TRNG visualization')
+parser.add_argument('--test-mode', action='store_true',
+                    help='Use system RNG instead of serial input for testing')
+parser.add_argument('--port', type=str, default='/dev/ttyUSB0',
+                    help='Serial port device name (default: /dev/ttyUSB0)')
+parser.add_argument('--baud-rate', type=int, default=115200,
+                    help='Serial communication baud rate (default: 115200)')
+parser.add_argument('--width', type=int, default=1480,
+                    help='Screen width in pixels (default: 1480)')
+parser.add_argument('--height', type=int, default=320,
+                    help='Screen height in pixels (default: 320)')
+parser.add_argument('--min-speed', type=int, default=50,
+                    help='Minimum scroll speed in pixels/sec (default: 50)')
+parser.add_argument('--max-speed', type=int, default=300,
+                    help='Maximum scroll speed in pixels/sec (default: 300)')
+parser.add_argument('--windowed', action='store_true',
+                    help='Run in windowed mode instead of fullscreen')
+
+args = parser.parse_args()
+
+# Validate arguments
+if args.min_speed <= 0:
+    parser.error("Minimum speed must be positive")
+if args.max_speed <= args.min_speed:
+    parser.error("Maximum speed must be greater than minimum speed")
+if args.width <= 0 or args.height <= 0:
+    parser.error("Screen dimensions must be positive")
+if args.baud_rate <= 0:
+    parser.error("Baud rate must be positive")
+
 # --- Configuration Constants ---
-PORT = "/dev/ttyUSB0"         # Serial port device name (adjust for your setup)
-BAUD_RATE = 115200            # Baud rate for serial communication
-SCREEN_WIDTH = 1480           # Width of the window
-SCREEN_HEIGHT = 320          # Height of the window
-FONT_SIZE = 36               # Font size for the digits
-FG_COLOR = (0, 255, 0)       # Text color: green (R,G,B)
-BG_COLOR = (0, 0, 0)         # Background color: black
-MAX_SCROLL_SPEED = 300       # Max scroll speed in pixels/sec (upper bound)
-MIN_SCROLL_SPEED = 50        # Min scroll speed in pixels/sec (lower bound)
-SCANLINE_SPACING = 4         # Pixel spacing between scanlines (for CRT effect)
-SCANLINE_ALPHA = 60          # Alpha value for scanlines (0-255, 255=opaque)
-FLICKER_PROBABILITY = 0.05   # Probability (0-1) of a flicker each frame
-FLICKER_ALPHA = 5            # Alpha for flicker overlay (small value for subtle effect)
+PORT = args.port                # Serial port device name
+BAUD_RATE = args.baud_rate      # Baud rate for serial communication
+SCREEN_WIDTH = args.width       # Width of the window
+SCREEN_HEIGHT = args.height     # Height of the window
+FONT_SIZE = 36                  # Font size for the digits
+FG_COLOR = (0, 255, 0)         # Text color: green (R,G,B)
+BG_COLOR = (0, 0, 0)           # Background color: black
+MAX_SCROLL_SPEED = args.max_speed  # Max scroll speed in pixels/sec (upper bound)
+MIN_SCROLL_SPEED = args.min_speed  # Min scroll speed in pixels/sec (lower bound)
+SCANLINE_SPACING = 4           # Pixel spacing between scanlines (for CRT effect)
+SCANLINE_ALPHA = 60            # Alpha value for scanlines (0-255, 255=opaque)
+FLICKER_PROBABILITY = 0.05     # Probability (0-1) of a flicker each frame
+FLICKER_ALPHA = 5              # Alpha for flicker overlay (small value for subtle effect)
+TEST_MODE = args.test_mode     # Whether to use simulated data
 
 # --- Global variables for thread communication ---
 serial_queue = queue.Queue()   # Thread-safe queue for incoming characters
@@ -28,11 +61,25 @@ stop_event = threading.Event() # Event to signal the serial thread to stop
 # --- Serial Reader Thread Function ---
 def read_serial():
     """Background thread: continuously read from serial and enqueue the data."""
+    if TEST_MODE:
+        # Simulate data with system RNG for testing
+        print("Running in test mode - using system RNG for data simulation")
+        while not stop_event.is_set():
+            # Generate random 0 or 1
+            char = str(random.randint(0, 1))
+            serial_queue.put(char)
+            # Add some delay to simulate realistic data rate (adjustable)
+            time.sleep(0.01)  # 100 Hz rate
+        return
+
+    # Normal serial mode
     try:
         ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
+        print(f"Connected to serial port {PORT} at {BAUD_RATE} baud")
     except serial.SerialException as e:
         print(f"Serial error: {e}")
         return  # Cannot open port, exit thread
+
     # Continuously read from serial until stop_event is set
     while not stop_event.is_set():
         try:
@@ -56,10 +103,17 @@ serial_thread.start()
 
 # --- Pygame Setup ---
 pygame.init()
-screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SCALED | pygame.FULLSCREEN)
+display_flags = pygame.SCALED
+if not args.windowed:
+    display_flags |= pygame.FULLSCREEN
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), display_flags)
+pygame.display.set_caption("GeigerNG Display App")
 # Fill background initially
 screen.fill(BG_COLOR)
 pygame.display.flip()
+
+print(f"Display: {SCREEN_WIDTH}x{SCREEN_HEIGHT} {'(fullscreen)' if not args.windowed else '(windowed)'}")
+print(f"Scroll speed range: {MIN_SCROLL_SPEED}-{MAX_SCROLL_SPEED} pixels/sec")
 
 # Font setup: use a monospace font for consistent character width
 font = pygame.font.SysFont("monospace", FONT_SIZE, bold=True)
