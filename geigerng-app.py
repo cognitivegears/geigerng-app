@@ -135,7 +135,8 @@ for y in range(0, SCREEN_HEIGHT, SCANLINE_SPACING):
     pygame.draw.line(scanline_surface, (0, 0, 0, SCANLINE_ALPHA), (0, y), (SCREEN_WIDTH, y))
 
 # Buffer (deque) for characters currently on screen or waiting to scroll in
-display_buffer = deque(maxlen=1000)  # ring buffer to hold up to 1000 characters
+display_buffer = deque()  # buffer to hold characters (no maxlen, we'll manage it manually)
+MAX_BUFFER_SIZE = 1000    # maximum number of characters to keep in buffer
 
 # Variables for scrolling
 scroll_x = 0.0      # horizontal offset for the leftmost character
@@ -158,12 +159,18 @@ while running:
     # Get all new serial characters from the queue
     while not serial_queue.empty():
         ch = serial_queue.get_nowait()
+
+        # If buffer is already at max size, drop this character without processing
+        if len(display_buffer) >= MAX_BUFFER_SIZE:
+            continue  # Skip this character - don't add to buffer or count it
+
         # If adding first character to an empty buffer, reset scroll position to screen width
         if len(display_buffer) == 0:
             scroll_x = float(SCREEN_WIDTH)
+
         # Append the corresponding surface to the display buffer
         display_buffer.append(digit_surface[ch])
-        chars_received += 1  # count it for rate calculation
+        chars_received += 1  # count it for rate calculation (only characters actually displayed)
 
     # Calculate time since last speed update and update speed if 1 second passed
     current_time = time.time()
