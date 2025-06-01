@@ -48,15 +48,15 @@ BAUD_RATE = args.baud_rate      # Baud rate for serial communication
 SCREEN_WIDTH = args.width       # Width of the window
 SCREEN_HEIGHT = args.height     # Height of the window
 FONT_SIZE = args.font_size      # Font size for the digits
-FG_COLOR = (0, 255, 0)         # Text color: green (R,G,B)
-BG_COLOR = (0, 0, 0)           # Background color: black
+FG_COLOR = (0, 255, 0)          # Text color: green (R,G,B)
+BG_COLOR = (0, 0, 0)            # Background color: black
 MAX_SCROLL_SPEED = args.max_speed  # Max scroll speed in pixels/sec (upper bound)
 MIN_SCROLL_SPEED = args.min_speed  # Min scroll speed in pixels/sec (lower bound)
-SCANLINE_SPACING = 4           # Pixel spacing between scanlines (for CRT effect)
-SCANLINE_ALPHA = 60            # Alpha value for scanlines (0-255, 255=opaque)
-FLICKER_PROBABILITY = 0.05     # Probability (0-1) of a flicker each frame
-FLICKER_ALPHA = 5              # Alpha for flicker overlay (small value for subtle effect)
-TEST_MODE = args.test_mode     # Whether to use simulated data
+SCANLINE_SPACING = 4            # Pixel spacing between scanlines (for CRT effect)
+SCANLINE_ALPHA = 60             # Alpha value for scanlines (0-255, 255=opaque)
+FLICKER_PROBABILITY = 0.9       # Probability (0-1) of a flicker each frame
+FLICKER_ALPHA = 20              # Alpha for flicker overlay (small value for subtle effect)
+TEST_MODE = args.test_mode      # Whether to use simulated data
 
 # --- Global variables for thread communication ---
 serial_queue = queue.Queue()   # Thread-safe queue for incoming characters
