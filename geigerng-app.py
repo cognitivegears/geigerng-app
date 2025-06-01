@@ -23,6 +23,8 @@ parser.add_argument('--min-speed', type=int, default=50,
                     help='Minimum scroll speed in pixels/sec (default: 50)')
 parser.add_argument('--max-speed', type=int, default=300,
                     help='Maximum scroll speed in pixels/sec (default: 300)')
+parser.add_argument('--font-size', type=int, default=36,
+                    help='Font size for the digits (default: 36)')
 parser.add_argument('--windowed', action='store_true',
                     help='Run in windowed mode instead of fullscreen')
 
@@ -37,13 +39,15 @@ if args.width <= 0 or args.height <= 0:
     parser.error("Screen dimensions must be positive")
 if args.baud_rate <= 0:
     parser.error("Baud rate must be positive")
+if args.font_size <= 0:
+    parser.error("Font size must be positive")
 
 # --- Configuration Constants ---
 PORT = args.port                # Serial port device name
 BAUD_RATE = args.baud_rate      # Baud rate for serial communication
 SCREEN_WIDTH = args.width       # Width of the window
 SCREEN_HEIGHT = args.height     # Height of the window
-FONT_SIZE = 36                  # Font size for the digits
+FONT_SIZE = args.font_size      # Font size for the digits
 FG_COLOR = (0, 255, 0)         # Text color: green (R,G,B)
 BG_COLOR = (0, 0, 0)           # Background color: black
 MAX_SCROLL_SPEED = args.max_speed  # Max scroll speed in pixels/sec (upper bound)

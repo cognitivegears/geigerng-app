@@ -114,6 +114,7 @@ python geigerng-app.py [options]
 - `--height HEIGHT`: Screen height in pixels (default: `320`)
 - `--min-speed SPEED`: Minimum scroll speed in pixels/sec (default: `50`)
 - `--max-speed SPEED`: Maximum scroll speed in pixels/sec (default: `300`)
+- `--font-size SIZE`: Font size for the digits (default: `36`)
 - `--windowed`: Run in windowed mode instead of fullscreen
 - `--help`: Show help message with all available options
 
@@ -131,6 +132,9 @@ uv run python geigerng-app.py --port /dev/ttyACM0 --baud-rate 9600
 
 # Custom screen size and scroll speeds
 uv run python geigerng-app.py --width 1920 --height 1080 --min-speed 100 --max-speed 500
+
+# Use larger font size for better visibility
+uv run python geigerng-app.py --test-mode --windowed --font-size 48
 ```
 
 ### Controls
