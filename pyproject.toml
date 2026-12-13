@@ -9,4 +9,9 @@ dependencies = [
     "pyserial>=3.5",
 ]
 
+[project.optional-dependencies]
+mqtt = [
+    "paho-mqtt>=2.0",
+]
+
 [tool.uv.workspace]
