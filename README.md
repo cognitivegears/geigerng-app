@@ -116,6 +116,11 @@ python geigerng-app.py [options]
 - `--max-speed SPEED`: Maximum scroll speed in pixels/sec (default: `300`)
 - `--font-size SIZE`: Font size for the digits (default: `36`)
 - `--windowed`: Run in windowed mode instead of fullscreen
+- `--mqtt-host HOST`: MQTT broker host. Turns on the random number service (see below)
+- `--mqtt-port PORT`: MQTT broker port (default: `1883`)
+- `--mqtt-user USER`: MQTT username. The password is read from the `GEIGERNG_MQTT_PASSWORD` environment variable
+- `--mqtt-request-topic TOPIC`: Topic to listen on (default: `trng/request`)
+- `--mqtt-reply-topic TOPIC`: Topic to reply on (default: `trng/random`)
 - `--help`: Show help message with all available options
 
 #### Examples
@@ -136,6 +141,38 @@ uv run python geigerng-app.py --width 1920 --height 1080 --min-speed 100 --max-s
 # Use larger font size for better visibility
 uv run python geigerng-app.py --test-mode --windowed --font-size 48
 ```
+
+### Random numbers over MQTT (optional)
+
+With `--mqtt-host` set, the app also hands out random numbers to anything on your
+MQTT broker, such as Home Assistant. Install the extra dependency first:
+
+```bash
+uv sync --extra mqtt      # or: pip install "paho-mqtt>=2.0"
+```
+
+```bash
+GEIGERNG_MQTT_PASSWORD=secret uv run python geigerng-app.py \
+    --mqtt-host homeassistant.local --mqtt-user geigerng
+```
+
+Publish a request, and the app replies with an unsigned integer built from bits
+the Geiger counter has produced:
+
+| Topic | Payload |
+| --- | --- |
+| `trng/request` | `{"bytes": 4}` (1 to 8, default 4) |
+| `trng/random` | `{"value": 1495268306, "bytes": 4, "source": "geiger"}` |
+
+Every bit is handed out once and then discarded. The app keeps the most recent
+4096 unused bits, and each Geiger pulse adds 16, so at background radiation
+levels the pool refills slowly. If a request asks for more bits than are
+waiting, the reply is `{"error": "insufficient_entropy", "available_bits": N,
+"requested_bits": M}` instead of a padded or reused value. In `--test-mode` the
+bits come from the system RNG and replies say `"source": "test"`.
+
+If the broker is unreachable the display keeps running and the app retries in
+the background.
 
 ### Controls
 

@@ -5,6 +5,8 @@ import queue
 import time
 import random
 import argparse
+import json
+import os
 from collections import deque
 
 # --- Parse Command Line Arguments ---
@@ -27,6 +29,16 @@ parser.add_argument('--font-size', type=int, default=36,
                     help='Font size for the digits (default: 36)')
 parser.add_argument('--windowed', action='store_true',
                     help='Run in windowed mode instead of fullscreen')
+parser.add_argument('--mqtt-host', type=str, default=None,
+                    help='MQTT broker host. Enables the random number service when set')
+parser.add_argument('--mqtt-port', type=int, default=1883,
+                    help='MQTT broker port (default: 1883)')
+parser.add_argument('--mqtt-user', type=str, default=None,
+                    help='MQTT username (password is read from GEIGERNG_MQTT_PASSWORD)')
+parser.add_argument('--mqtt-request-topic', type=str, default='trng/request',
+                    help='Topic to listen on for requests (default: trng/request)')
+parser.add_argument('--mqtt-reply-topic', type=str, default='trng/random',
+                    help='Topic to publish random numbers to (default: trng/random)')
 
 args = parser.parse_args()
 
@@ -57,10 +69,76 @@ SCANLINE_ALPHA = 60             # Alpha value for scanlines (0-255, 255=opaque)
 FLICKER_PROBABILITY = 0.9       # Probability (0-1) of a flicker each frame
 FLICKER_ALPHA = 20              # Alpha for flicker overlay (small value for subtle effect)
 TEST_MODE = args.test_mode      # Whether to use simulated data
+ENTROPY_POOL_BITS = 4096        # Bits kept for the MQTT service (oldest dropped when full)
+MQTT_MAX_BYTES = 8              # Largest number a single request can ask for
+MQTT_REPLY_DELAY = 0.15         # Seconds to wait before replying (lets the requester start listening)
 
 # --- Global variables for thread communication ---
 serial_queue = queue.Queue()   # Thread-safe queue for incoming characters
 stop_event = threading.Event() # Event to signal the serial thread to stop
+entropy_pool = deque(maxlen=ENTROPY_POOL_BITS)  # Bits waiting to be handed out over MQTT
+entropy_lock = threading.Lock()                 # Guards entropy_pool
+
+def take_entropy(num_bits):
+    """Remove num_bits from the pool and return them as an int, or None if the pool is short.
+
+    Bits are consumed, so no bit is ever handed out twice.
+    """
+    with entropy_lock:
+        if len(entropy_pool) < num_bits:
+            return None
+        value = 0
+        for _ in range(num_bits):
+            value = (value << 1) | entropy_pool.popleft()
+        return value
+
+def entropy_available():
+    """Number of unused bits currently in the pool."""
+    with entropy_lock:
+        return len(entropy_pool)
+
+def handle_entropy_request(payload):
+    """Build the reply (a dict) for one MQTT request payload."""
+    try:
+        num_bytes = int(json.loads(payload or b'{}').get('bytes', 4))
+    except (ValueError, TypeError, AttributeError):
+        num_bytes = 4
+    num_bytes = max(1, min(num_bytes, MQTT_MAX_BYTES))
+    value = take_entropy(num_bytes * 8)
+    if value is None:
+        return {'error': 'insufficient_entropy',
+                'available_bits': entropy_available(),
+                'requested_bits': num_bytes * 8}
+    return {'value': value, 'bytes': num_bytes,
+            'source': 'test' if TEST_MODE else 'geiger'}
+
+def start_mqtt():
+    """Connect to the broker and answer random number requests in a background thread."""
+    try:
+        import paho.mqtt.client as mqtt
+    except ImportError:
+        print("MQTT disabled: paho-mqtt is not installed (uv sync --extra mqtt)")
+        return None
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        print(f"MQTT connected ({reason_code}), listening on {args.mqtt_request_topic}")
+        client.subscribe(args.mqtt_request_topic)
+
+    def on_request(client, userdata, msg):
+        reply = handle_entropy_request(msg.payload)
+        time.sleep(MQTT_REPLY_DELAY)
+        client.publish(args.mqtt_reply_topic, json.dumps(reply))
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id='geigerng-app')
+    if args.mqtt_user:
+        client.username_pw_set(args.mqtt_user, os.environ.get('GEIGERNG_MQTT_PASSWORD'))
+    client.on_connect = on_connect
+    client.message_callback_add(args.mqtt_request_topic, on_request)
+    # connect_async + loop_start retries in the background, so a broker that is
+    # down or unreachable never blocks or crashes the display.
+    client.connect_async(args.mqtt_host, args.mqtt_port)
+    client.loop_start()
+    return client
 
 # --- Serial Reader Thread Function ---
 def read_serial():
@@ -72,6 +150,8 @@ def read_serial():
             # Generate random 0 or 1
             char = str(random.randint(0, 1))
             serial_queue.put(char)
+            with entropy_lock:
+                entropy_pool.append(int(char))
             # Add some delay to simulate realistic data rate (adjustable)
             time.sleep(0.01)  # 100 Hz rate
         return
@@ -99,11 +179,16 @@ def read_serial():
                 continue  # ignore non-ASCII bytes
             if char == '0' or char == '1':
                 serial_queue.put(char)
+                with entropy_lock:
+                    entropy_pool.append(int(char))
     ser.close()
 
 # Start the serial reader thread as a daemon
 serial_thread = threading.Thread(target=read_serial, daemon=True)
 serial_thread.start()
+
+# Start the optional MQTT random number service
+mqtt_client = start_mqtt() if args.mqtt_host else None
 
 # --- Pygame Setup ---
 pygame.init()
@@ -243,4 +328,7 @@ while running:
 
 # --- Cleanup on Exit ---
 stop_event.set()       # signal the serial thread to stop
+if mqtt_client is not None:
+    mqtt_client.loop_stop()
+    mqtt_client.disconnect()
 pygame.quit()
